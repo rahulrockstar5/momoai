@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2027 · momoai — Personal Planner & Mountain Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --font-serif: 'Cormorant Garamond', Georgia, serif;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      /* Coherent Motion Language */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+      --dur-fast: 150ms;
+      --dur-base: 200ms;
+      --dur-view: 260ms;
+      --dur-modal: 280ms;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: var(--font-sans);
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      background: #f6f3ef;
+      color: #2c292b;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-editorial {
+      font-family: var(--font-serif);
+      letter-spacing: -0.02em;
+    }
+
+    /* Glass surface with blur strictly <= 10px */
+    .glass-card {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(44, 41, 43, 0.08);
+      box-shadow: 0 10px 28px -12px rgba(44, 41, 43, 0.1), 0 1px 3px rgba(44, 41, 43, 0.04);
+    }
+
+    /* Tactile press feedback (explicit properties, no transition: all) */
+    .pressable {
+      transition: transform var(--dur-fast) var(--ease-snappy),
+                  background-color var(--dur-fast) var(--ease-out),
+                  color var(--dur-fast) var(--ease-out),
+                  border-color var(--dur-fast) var(--ease-out),
+                  opacity var(--dur-fast) var(--ease-out);
+    }
+    .pressable:active {
+      transform: scale(0.97);
+    }
+
+    /* GPU-accelerated sliding pill indicator */
+    .sliding-pill {
+      position: absolute;
+      top: 4px;
+      left: 0;
+      height: calc(100% - 8px);
+      border-radius: 9999px;
+      background: #2c292b;
+      pointer-events: none;
+      transform-origin: left center;
+      will-change: transform;
+      transition: transform var(--dur-base) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+      z-index: 0;
+    }
+
+    /* GPU-accelerated progress bar fill */
+    .progress-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 9999px;
+      transform-origin: left center;
+      transition: transform 420ms var(--ease-out), background-color 360ms var(--ease-out);
+    }
+
+    /* View panel crisp entrance (220ms ease-out) */
+    @keyframes viewEnter {
+      from { opacity: 0; transform: translate3d(0, 6px, 0); }
+      to   { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    .view-enter {
+      animation: viewEnter 220ms var(--ease-out) forwards;
+    }
+
+    /* Modal backdrop & dialog transitions */
+    .modal-backdrop {
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      animation: fadeIn 200ms var(--ease-out) forwards;
+    }
+    .modal-panel {
+      animation: modalIn 260ms var(--ease-out) forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+    @keyframes modalIn {
+      from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.96); }
+      to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+
+    /* Crisp hiker preview pop on outfit swatch change */
+    @keyframes swatchPop {
+      0%   { transform: scale(1); }
+      45%  { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+    .swatch-pop {
+      animation: swatchPop 220ms var(--ease-snappy);
+    }
+
+    /* Animated SVG Checkmark draw-in */
+    .check-box {
+      width: 18px;
+      height: 18px;
+      border-radius: 6px;
+      border: 1.5px solid rgba(44, 41, 43, 0.28);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: #ffffff;
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  border-color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-fast) var(--ease-snappy);
+    }
+    .check-box[data-checked="true"] {
+      background: #2c292b;
+      border-color: #2c292b;
+    }
+    .check-path {
+      stroke-dasharray: 20;
+      stroke-dashoffset: 20;
+      transition: stroke-dashoffset 220ms var(--ease-out);
+    }
+    .check-box[data-checked="true"] .check-path {
+      stroke-dashoffset: 0;
+    }
+    .habit-text {
+      transition: opacity var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
+    }
+
+    /* Mountain Hero ambient & layer transitions */
+    .hero-layer {
+      transition: fill 480ms var(--ease-out), opacity 420ms var(--ease-out);
+    }
+    #celestial-sun, #celestial-moon {
+      transition: transform 600ms var(--ease-out), opacity 420ms var(--ease-out);
+    }
+    #hiker-group {
+      will-change: transform;
+    }
+    #hero-overlay {
+      transition: background-color 480ms var(--ease-out);
+    }
+    #particle-canvas {
+      transition: opacity 320ms var(--ease-out);
+    }
+
+    @keyframes cloudDriftA {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      50%      { transform: translate3d(26px, 0, 0); }
+    }
+    @keyframes cloudDriftB {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      50%      { transform: translate3d(-22px, 0, 0); }
+    }
+    .cloud-a { animation: cloudDriftA 22s ease-in-out infinite; }
+    .cloud-b { animation: cloudDriftB 28s ease-in-out infinite; }
+
+    /* Single expanding milestone ring pulse */
+    @keyframes milestonePulse {
+      0%   { transform: scale(0.6); opacity: 0.9; }
+      100% { transform: scale(2.8); opacity: 0; }
+    }
+    .milestone-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: milestonePulse 760ms var(--ease-out) forwards;
+    }
+
+    /* Toast slide-in / slide-out via transform + opacity */
+    .toast-item {
+      opacity: 0;
+      transform: translate3d(0, 12px, 0) scale(0.97);
+      transition: transform 220ms var(--ease-out), opacity 200ms var(--ease-out);
+    }
+    .toast-item.toast-visible {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    .toast-item.toast-leaving {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0) scale(0.97);
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(44, 41, 43, 0.16); border-radius: 9999px; }
+
+    /* Accessibility: Respect prefers-reduced-motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+      .cloud-a, .cloud-b { animation: none !important; }
+      #particle-canvas { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="min-h-screen flex flex-col">
+    <!-- Persistent Header -->
+    <header class="sticky top-0 z-30 bg-white/80 backdrop-blur-[10px] border-b border-black/8">
+      <div class="max-w-[1360px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="font-editorial text-2xl sm:text-3xl font-bold text-[#2c292b] select-none">2027 · momoai</span>
+        </div>
+
+        <!-- Environment & Outfit Controls in Header -->
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Season Segmented Control -->
+          <div id="season-bar" class="relative inline-flex items-center p-1 rounded-full bg-black/[0.04] border border-black/6">
+            <div id="season-pill" class="sliding-pill"></div>
+            <button data-action="set-season" data-id="spring" class="pressable relative z-10 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer">Spring</button>
+            <button data-action="set-season" data-id="summer" class="pressable relative z-10 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer">Summer</button>
+            <button data-action="set-season" data-id="autumn" class="pressable relative z-10 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer">Autumn</button>
+            <button data-action="set-season" data-id="winter" class="pressable relative z-10 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer">Winter</button>
+          </div>
+
+          <!-- Time-of-Day Segmented Control -->
+          <div id="time-bar" class="relative inline-flex items-center p-1 rounded-full bg-black/[0.04] border border-black/6">
+            <div id="time-pill" class="sliding-pill"></div>
+            <button data-action="set-time" data-id="dawn" class="pressable relative z-10 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer">Dawn</button>
+            <button data-action="set-time" data-id="day" class="pressable relative z-10 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer">Day</button>
+            <button data-action="set-time" data-id="dusk" class="pressable relative z-10 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer">Dusk</button>
+            <button data-action="set-time" data-id="night" class="pressable relative z-10 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer">Night</button>
+          </div>
+
+          <!-- Outfit Button -->
+          <button data-action="open-outfit" class="pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-black/10 text-xs font-semibold text-[#2c292b] hover:bg-black/[0.03] cursor-pointer">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+            <span>Outfit</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Persistent 9-Tab Navigation Bar with Sliding Pill -->
+      <div class="max-w-[1360px] mx-auto px-4 sm:px-6 pb-2.5 overflow-x-auto">
+        <nav id="main-nav" class="relative inline-flex items-center p-1 rounded-full bg-black/[0.035] border border-black/5">
+          <div id="nav-pill" class="sliding-pill"></div>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-[1360px] w-full mx-auto p-4 sm:p-6 space-y-5">
+      <!-- Persistent Illustrated Mountain Hero (visible on Journey tab) -->
+      <section id="mountain-hero-shell" class="relative w-full rounded-[28px] overflow-hidden border border-black/8 shadow-md select-none">
+        <svg id="mountain-svg" viewBox="0 0 1000 390" class="w-full h-[350px] sm:h-[400px] block" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="skyGradient" x1="0" y1="0" x2="0" y2="1">
+              <stop id="sky-stop-0" offset="0%" stop-color="#5c5478" />
+              <stop id="sky-stop-1" offset="55%" stop-color="#f2a68d" />
+              <stop id="sky-stop-2" offset="100%" stop-color="#f3f1e9" />
+            </linearGradient>
+          </defs>
+
+          <rect width="1000" height="390" fill="url(#skyGradient)" />
+
+          <!-- Sun & Moon (animated via transform: translate3d) -->
+          <g id="celestial-sun" style="transform: translate3d(745px, 78px, 0);">
+            <circle cx="0" cy="0" r="30" fill="#ff9e7d" opacity="0.85" />
+            <circle cx="0" cy="0" r="52" fill="#ff9e7d" opacity="0.22" />
+          </g>
+          <g id="celestial-moon" style="transform: translate3d(745px, 140px, 0); opacity: 0;">
+            <path d="M-8 -18 A24 24 0 1 0 24 12 A19 19 0 1 1 -8 -18 Z" fill="#fff3c4" />
+            <circle cx="-480" cy="-12" r="1.8" fill="#fff" opacity="0.85" />
+            <circle cx="-320" cy="-28" r="1.5" fill="#fff" opacity="0.7" />
+            <circle cx="-180" cy="-8" r="2" fill="#fff" opacity="0.9" />
+            <circle cx="95" cy="-16" r="1.6" fill="#fff" opacity="0.8" />
+            <circle cx="155" cy="-32" r="1.4" fill="#fff" opacity="0.65" />
+          </g>
+
+          <!-- Gentle Drifting Clouds -->
+          <g id="clouds-group" fill="#ffffff" opacity="0.62">
+            <g class="cloud-a">
+              <ellipse cx="195" cy="86" rx="48" ry="13" />
+              <ellipse cx="222" cy="78" rx="28" ry="14" />
+            </g>
+            <g class="cloud-b">
+              <ellipse cx="835" cy="116" rx="52" ry="12" />
+              <ellipse cx="806" cy="110" rx="26" ry="11" />
+            </g>
+          </g>
+
+          <!-- Layered Mountains -->
+          <polygon id="mtn-far-l" class="hero-layer" points="100,340 315,155 520,340" fill="#d9c6d4" opacity="0.78" />
+          <polygon id="mtn-far-r" class="hero-layer" points="620,340 825,148 1030,340" fill="#d9c6d4" opacity="0.72" />
+          <polygon id="mtn-main" class="hero-layer" points="295,355 605,58 900,355" fill="#9a829c" />
+          <polygon id="mtn-snow" class="hero-layer" points="605,58 552,118 580,126 605,110 632,126 662,116" fill="#fff9fb" />
+
+          <!-- Summit Flag labeled '2027' -->
+          <line x1="605" y1="58" x2="605" y2="20" stroke="#2c292b" stroke-width="2.4" />
+          <path id="summit-flag" class="hero-layer" d="M605 21 L658 32 L605 44 Z" fill="#d47491" />
+          <text x="614" y="36" font-size="10.5" font-weight="700" fill="#ffffff">2027</text>
+
+          <!-- Winding Dotted Summit Path -->
+          <path id="summit-path" d="M340 312 Q425 256 488 208 T605 68" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-dasharray="6 8" stroke-linecap="round" opacity="0.94" />
+
+          <!-- Milestone Markers (25%, 50%, 75%, 100%) -->
+          <g id="milestone-markers"></g>
+
+          <!-- Rolling Hills & Ground -->
+          <path id="hill-back" class="hero-layer" d="M0 296 Q250 248 520 308 T1000 282 L1000 390 L0 390 Z" fill="#b9d1be" />
+          <path id="hill-front" class="hero-layer" d="M0 326 Q320 296 620 338 T1000 314 L1000 390 L0 390 Z" fill="#8ab59b" />
+          <rect id="ground-layer" class="hero-layer" x="0" y="348" width="1000" height="42" fill="#73a186" />
+
+          <!-- Cozy Cabin -->
+          <g transform="translate(722, 268)">
+            <rect x="0" y="20" width="76" height="46" rx="4" fill="#6b4a39" />
+            <polygon points="-8,22 38,-8 84,22" fill="#423036" />
+            <rect id="cabin-window" class="hero-layer" x="16" y="32" width="18" height="18" rx="2" fill="#ffd166" />
+            <rect x="46" y="34" width="14" height="32" rx="2" fill="#4a3126" />
+          </g>
+
+          <!-- Camp Tent -->
+          <g transform="translate(278, 318)">
+            <polygon points="0,26 24,-4 48,26" fill="#e5957a" />
+            <polygon points="16,26 24,8 32,26" fill="#fff6eb" opacity="0.88" />
+          </g>
+
+          <!-- Canopy Trees & Pines -->
+          <g id="trees-layer"></g>
+
+          <!-- Hiker Group (tweened smoothly via getPointAtLength) -->
+          <g id="hiker-group" data-action="open-outfit" class="cursor-pointer"></g>
+        </svg>
+
+        <!-- Seasonal Particle Canvas (rAF, pauses when document.hidden) -->
+        <canvas id="particle-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+
+        <!-- Lighting Atmospheric Overlay -->
+        <div id="hero-overlay" class="absolute inset-0 pointer-events-none"></div>
+
+        <!-- Editorial Greeting & Altitude Readout -->
+        <div class="absolute top-6 left-6 sm:left-8 pointer-events-none">
+          <h1 id="hero-greeting" class="font-editorial text-4xl sm:text-[52px] leading-[1.02] font-semibold"></h1>
+          <p id="hero-subtitle" class="mt-2.5 text-xs sm:text-sm font-medium"></p>
+        </div>
+
+        <!-- Altitude & Summit Readout Badge -->
+        <div class="absolute bottom-4 right-4 glass-card rounded-2xl px-4 py-2.5 flex items-center gap-4">
+          <div>
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-[#6d6670]">Altitude</div>
+            <div class="text-base font-bold tabular-nums"><span id="hero-altitude">0</span> m</div>
+          </div>
+          <div class="w-px h-7 bg-black/10"></div>
+          <div>
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-[#6d6670]">Summit</div>
+            <div class="text-base font-bold tabular-nums"><span id="hero-pct">0</span>%</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dynamic Tab Content -->
+      <div id="tab-content"></div>
+    </main>
+  </div>
+
+  <!-- Modal & Toast Roots -->
+  <div id="modal-root"></div>
+  <div id="toast-root" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'momoai_2027_en_v2';
+      const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      const SEASONS = {
+        spring: {
+          id: 'spring', label: 'Spring',
+          skyDay: ['#fdf2f5', '#f9e3ea', '#f3f1e9'],
+          mountainFar: '#d9c6d4', mountainNear: '#9a829c',
+          hillBack: '#b9d1be', hillFront: '#8ab59b', ground: '#73a186',
+          canopy1: '#f4b9c8', canopy2: '#e795ab', pine: '#5f8f76',
+          accent: '#d47491', snowCap: '#fff9fb', particle: 'petal'
+        },
+        summer: {
+          id: 'summer', label: 'Summer',
+          skyDay: ['#dff2f9', '#c8e8f2', '#e8f5e9'],
+          mountainFar: '#9cc8d1', mountainNear: '#549494',
+          hillBack: '#8ec79a', hillFront: '#5ea978', ground: '#479162',
+          canopy1: '#74c488', canopy2: '#46a368', pine: '#387a56',
+          accent: '#2b8a7d', snowCap: '#f4fbf9', particle: 'firefly'
+        },
+        autumn: {
+          id: 'autumn', label: 'Autumn',
+          skyDay: ['#fdf1e4', '#f7d8c1', '#f3e5d6'],
+          mountainFar: '#d8b2a6', mountainNear: '#a3685c',
+          hillBack: '#dea36a', hillFront: '#c77a46', ground: '#a65e34',
+          canopy1: '#ea8d4d', canopy2: '#c95a36', pine: '#8a5033',
+          accent: '#c85a32', snowCap: '#fff5ee', particle: 'leaf'
+        },
+        winter: {
+          id: 'winter', label: 'Winter',
+          skyDay: ['#dfe7f3', '#c8d4e8', '#e8eef6'],
+          mountainFar: '#96a6c4', mountainNear: '#526387',
+          hillBack: '#bdc9dc', hillFront: '#95a7c2', ground: '#788ba8',
+          canopy1: '#e6eef8', canopy2: '#c8d6e8', pine: '#445773',
+          accent: '#526991', snowCap: '#ffffff', particle: 'snow'
+        }
+      };
+
+      const TIMES = {
+        dawn:  { id: 'dawn',  label: 'Dawn',  greeting: 'Good morning, momoai',   overlay: 'rgba(255, 198, 179, 0.2)', skyTop: '#f7d9e3', skyMid: '#ffe8d6', sunY: 118, moon: false, sunColor: '#ffb88c', darkText: true },
+        day:   { id: 'day',   label: 'Day',   greeting: 'Good afternoon, momoai', overlay: 'rgba(255, 255, 255, 0)',   skyTop: null,      skyMid: null,      sunY: 66,  moon: false, sunColor: '#ffe082', darkText: true },
+        dusk:  { id: 'dusk',  label: 'Dusk',  greeting: 'Good evening, momoai',   overlay: 'rgba(120, 74, 114, 0.22)', skyTop: '#5c5478', skyMid: '#f2a68d', sunY: 104, moon: false, sunColor: '#ff9e7d', darkText: false },
+        night: { id: 'night', label: 'Night', greeting: 'Good night, momoai',     overlay: 'rgba(16, 24, 46, 0.52)',   skyTop: '#16203a', skyMid: '#2d3b5e', sunY: 190, moon: true,  sunColor: '#ff9e7d', darkText: false }
+      };
+
+      const NAV_ITEMS = [
+        { id: 'journey',  label: 'Journey',        icon: 'mountain' },
+        { id: 'goals',    label: 'Goals',          icon: 'target' },
+        { id: 'create',   label: 'Create',         icon: 'feather' },
+        { id: 'vision',   label: 'Vision Board',   icon: 'image' },
+        { id: 'finance',  label: 'Finance',        icon: 'wallet' },
+        { id: 'health',   label: 'Health',         icon: 'heart' },
+        { id: 'review',   label: 'Monthly Review', icon: 'book' },
+        { id: 'calendar', label: 'Calendar',       icon: 'calendar' },
+        { id: 'year',     label: 'Year Overview',  icon: 'grid' }
+      ];
+
+      const HAT_STYLES = [
+        { id: 'beanie', label: 'Knit Beanie' },
+        { id: 'beret',  label: 'Artist Beret' },
+        { id: 'cap',    label: 'Trail Cap' },
+        { id: 'sunhat', label: 'Straw Sun Hat' }
+      ];
+
+      const HAIR_OPTIONS = [
+        { id: 'bob',      label: 'Chestnut Bob',      color: '#4a352d' },
+        { id: 'ponytail', label: 'Midnight Ponytail', color: '#2b2933' },
+        { id: 'blond',    label: 'Honey Waves',       color: '#b58a54' },
+        { id: 'auburn',   label: 'Auburn Braid',      color: '#7d3e2e' }
+      ];
+
+      const JACKET_COLORS = ['#d47491', '#4c8f7d', '#c95a38', '#4e6791', '#6e5a8c', '#2f2d32'];
+      const SCARF_COLORS  = ['#ffe3ec', '#fff3c4', '#f4c08a', '#dce8fa', '#d8f3dc', '#ffffff'];
+      const PACK_COLORS   = ['#a66f4d', '#556b82', '#6b705c', '#9c6644', '#4a444d'];
+      const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+      const DEFAULT_STATE = {
+        activeTab: 'journey',
+        season: 'spring',
+        timeOfDay: 'dusk',
+        streak: 14,
+        points: 2840,
+        level: 11,
+        selectedMonth: 4,
+        calendarMonth: 4,
+        outfit: { hat: 'beanie', jacket: '#d47491', scarf: '#ffe3ec', backpack: '#a66f4d', hair: 'bob' },
+        habits: [
+          { id: 'h1', title: 'Morning walk (20 min)', done: true, points: 15 },
+          { id: 'h2', title: 'Read 15 pages before bed', done: true, points: 20 },
+          { id: 'h3', title: 'Journal 3 lines of gratitude', done: false, points: 15 },
+          { id: 'h4', title: 'Hydrate (8 cups of water)', done: false, points: 10 }
+        ],
+        goals: [
+          {
+            id: 'g1', title: 'Read 24 Books in 2027', category: 'Learning', term: 'Yearly', current: 10, total: 24,
+            milestones: [
+              { id: 'm1', text: 'Finish 6 books by Q1', done: true },
+              { id: 'm2', text: 'Finish 12 books by Q2', done: false },
+              { id: 'm3', text: 'Explore 4 non-fiction essays', done: true }
+            ]
+          },
+          {
+            id: 'g2', title: 'Hike 8 Mountain Trails', category: 'Adventure', term: 'Yearly', current: 4, total: 8,
+            milestones: [
+              { id: 'm4', text: 'Pine Ridge Loop (10 km)', done: true },
+              { id: 'm5', text: 'Cloud Peak Sunrise', done: false }
+            ]
+          },
+          {
+            id: 'g3', title: 'Launch Personal Photo Zine', category: 'Creative', term: 'Q2', current: 7, total: 10,
+            milestones: [
+              { id: 'm6', text: 'Select 32 film frames', done: true },
+              { id: 'm7', text: 'Finalize paper & binding', done: false }
+            ]
+          }
+        ],
+        projects: [
+          { id: 'p1', title: 'Spring Color Palette Study', desc: 'Collect natural hues from cherry blossoms and misty ridges.', status: 'Idea', tag: 'Design' },
+          { id: 'p2', title: 'Analog Camera Field Guide', desc: 'Draft tips for shooting golden hour portraits on 400 ISO film.', status: 'Drafting', tag: 'Writing' },
+          { id: 'p3', title: 'Quiet Mornings Playlist Vol. 3', desc: 'Curated acoustic and lo-fi tracks for slow Sunday planning.', status: 'Published', tag: 'Audio' },
+          { id: 'p4', title: 'May Photo Essay: After the Rain', desc: 'Short captions for 9 favorite film frames taken this month.', status: 'Drafting', tag: 'Photo' }
+        ],
+        vision: [
+          { id: 'v1', title: 'Watch Sunrise by the Sea', desc: 'Bring a warm thermos and a roll of film.', c1: '#f9c5d1', c2: '#ffe5b4', icon: 'sunrise' },
+          { id: 'v2', title: 'Climb at My Own Pace', desc: 'Consistent small steps reach the highest ridge.', c1: '#a8d5ba', c2: '#d8c5d3', icon: 'mountain' },
+          { id: 'v3', title: 'Tend a Balcony Garden', desc: 'Herbs, lavender, and sweet peas by summer.', c1: '#f3b7c6', c2: '#8ab59b', icon: 'flower' },
+          { id: 'v4', title: 'Write Letters to Friends', desc: 'Slow correspondence on textured stationery.', c1: '#f4dac7', c2: '#c48f82', icon: 'mail' },
+          { id: 'v5', title: 'Stargaze Above the Clouds', desc: 'One clear autumn night in a timber cabin.', c1: '#526387', c2: '#cbd5e8', icon: 'moon' },
+          { id: 'v6', title: 'Learn Pour-Over Brewing', desc: 'Turn morning coffee into a mindful ritual.', c1: '#d9b99b', c2: '#f5ebe0', icon: 'cup' }
+        ],
+        transactions: [
+          { id: 't1', title: 'Freelance Design Stipend', category: 'Income', amount: 1450, date: '2027-05-02' },
+          { id: 't2', title: '35mm Film & Lab Scan', category: 'Creative', amount: -68, date: '2027-05-05' },
+          { id: 't3', title: 'Organic Groceries', category: 'Living', amount: -112, date: '2027-05-08' },
+          { id: 't4', title: 'Trail Backpack', category: 'Gear', amount: -145, date: '2027-05-12' },
+          { id: 't5', title: 'Bookstore & Stationery', category: 'Learning', amount: -54, date: '2027-05-16' }
+        ],
+        health: { sleepHours: 7.5, waterCups: 6, steps: 8640, workoutsThisWeek: 3, mood: 'Calm' },
+        reviews: {
+          4: {
+            wins: 'Completed two trail hikes, stayed consistent with morning walks for 14 days, and selected all prints for the photo zine.',
+            lessons: 'Rest days make creative work much sharper. Leaving margin in the afternoon prevents burnout.',
+            gratitude: 'Warm tea after rain, long phone calls with family, and blooming cherry trees along the river.',
+            focus: 'Finalize the photo zine layout and start early morning cycling twice a week.'
+          }
+        },
+        events: [
+          { id: 'e1', date: '2027-05-06', title: 'Book Club Meetup', type: 'Personal' },
+          { id: 'e2', date: '2027-05-14', title: 'Pine Ridge Hike', type: 'Adventure' },
+          { id: 'e3', date: '2027-05-21', title: 'Zine Layout Deadline', type: 'Creative' },
+          { id: 'e4', date: '2027-05-28', title: 'Monthly Review Ritual', type: 'Planning' }
+        ]
+      };
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return structuredClone(DEFAULT_STATE);
+          return Object.assign(structuredClone(DEFAULT_STATE), JSON.parse(raw));
+        } catch {
+          return structuredClone(DEFAULT_STATE);
+        }
+      }
+
+      let state = loadState();
+      let activeModal = null; // 'outfit' | 'goal' | 'event' | null
+      let tempOutfit = structuredClone(state.outfit);
+
+      // Motion state for rAF tweens
+      let currentHikerRatio = -1;
+      let hikerTweenId = null;
+      let lastMilestoneTier = 0;
+      const counterValues = {};
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function getOverallProgress() {
+        const habitRatio = state.habits.length
+          ? state.habits.filter(h => h.done).length / state.habits.length
+          : 0;
+        const goalRatio = state.goals.length
+          ? state.goals.reduce((sum, g) => sum + Math.min(1, g.current / Math.max(1, g.total)), 0) / state.goals.length
+          : 0;
+        return Math.round(((habitRatio * 0.5) + (goalRatio * 0.5)) * 100);
+      }
+
+      function saveState(toastMsg) {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+        if (toastMsg) showToast(toastMsg);
+      }
+
+      /* ---------- Toast System (transform + opacity, timer cleanup) ---------- */
+      function showToast(msg) {
+        const root = document.getElementById('toast-root');
+        if (!root) return;
+        const el = document.createElement('div');
+        el.className = 'toast-item px-4 py-2.5 rounded-2xl bg-[#2c292b] text-white text-xs font-semibold shadow-lg pointer-events-auto flex items-center gap-2';
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>${escapeHtml(msg)}</span>`;
+        root.appendChild(el);
+        requestAnimationFrame(() => el.classList.add('toast-visible'));
+        const hideTimer = setTimeout(() => {
+          el.classList.remove('toast-visible');
+          el.classList.add('toast-leaving');
+          const removeTimer = setTimeout(() => {
+            clearTimeout(removeTimer);
+            el.remove();
+          }, 230);
+        }, 2100);
+        el.addEventListener('click', () => {
+          clearTimeout(hideTimer);
+          el.remove();
+        });
+      }
+
+      /* ---------- Smooth rAF Counter Easing ---------- */
+      function animateCounter(el, target, key, formatter = v => Math.round(v).toLocaleString()) {
+        if (!el) return;
+        const from = counterValues[key] !== undefined ? counterValues[key] : target;
+        counterValues[key] = target;
+        if (prefersReducedMotion() || from === target) {
+          el.textContent = formatter(target);
+          return;
+        }
+        const start = performance.now();
+        const dur = 360;
+        function step(now) {
+          const t = Math.min(1, (now - start) / dur);
+          const eased = 1 - Math.pow(1 - t, 3);
+          el.textContent = formatter(from + (target - from) * eased);
+          if (t < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      }
+
+      /* ---------- GPU Sliding Pill Positioning ---------- */
+      function positionSlidingPill(containerId, pillId, activeSelector) {
+        const container = document.getElementById(containerId);
+        const pill = document.getElementById(pillId);
+        if (!container || !pill) return;
+        const activeBtn = container.querySelector(activeSelector);
+        if (!activeBtn) return;
+        const cRect = container.getBoundingClientRect();
+        const bRect = activeBtn.getBoundingClientRect();
+        const x = bRect.left - cRect.left + container.scrollLeft;
+        const w = bRect.width;
+        pill.style.width = `${w}px`;
+        pill.style.transform = `translate3d(${x}px, 0, 0)`;
+
+        container.querySelectorAll('button').forEach(btn => {
+          const isActive = btn === activeBtn;
+          btn.style.color = isActive ? '#ffffff' : '#4c464f';
+        });
+      }
+
+      /* ---------- Icons ---------- */
+      function iconSvg(name, cls = 'w-4 h-4') {
+        const icons = {
+          mountain: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>`,
+          target: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>`,
+          feather: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/></svg>`,
+          image: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>`,
+          wallet: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><circle cx="18" cy="14" r="1"/></svg>`,
+          heart: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
+          book: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>`,
+          calendar: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
+          grid: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>`,
+          plus: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>`,
+          trash: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`,
+          sunrise: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v8M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l-1.41 1.41M22 22H2M16 18a4 4 0 0 0-8 0"/></svg>`,
+          flower: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="5" r="2.5"/><circle cx="19" cy="12" r="2.5"/><circle cx="12" cy="19" r="2.5"/><circle cx="5" cy="12" r="2.5"/></svg>`,
+          mail: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-10 6L2 7"/></svg>`,
+          moon: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
+          cup: `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 8h1a4 4 0 1 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/></svg>`
+        };
+        return icons[name] || '';
+      }
+
+      function animatedCheckboxHtml(checked) {
+        return `
+          <span class="check-box" data-checked="${checked ? 'true' : 'false'}">
+            <svg class="w-3 h-3 text-white" viewBox="0 0 16 16" fill="none">
+              <path class="check-path" d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        `;
+      }
+
+      /* ---------- Hiker SVG Markup ---------- */
+      function hikerInnerSvg(outfit) {
+        const hairObj = HAIR_OPTIONS.find(h => h.id === outfit.hair) || HAIR_OPTIONS[0];
+        let hatSvg = '';
+        if (outfit.hat === 'beanie') {
+          hatSvg = `<path d="M-8.5 -17 Q0 -28 8.5 -17 Z" fill="${outfit.jacket}" /><circle cx="0" cy="-24" r="2.6" fill="${outfit.scarf}" />`;
+        } else if (outfit.hat === 'beret') {
+          hatSvg = `<ellipse cx="0" cy="-21" rx="10.5" ry="4.5" transform="rotate(-10 0 -21)" fill="${outfit.jacket}" /><circle cx="-2" cy="-25" r="1.5" fill="${outfit.scarf}" />`;
+        } else if (outfit.hat === 'cap') {
+          hatSvg = `<path d="M-8.5 -17 Q0 -26 8.5 -17 Z" fill="${outfit.jacket}" /><path d="M4 -17 L13 -16 L11 -14 L4 -15 Z" fill="${outfit.jacket}" />`;
+        } else if (outfit.hat === 'sunhat') {
+          hatSvg = `<ellipse cx="0" cy="-18" rx="14" ry="3.2" fill="#e5c17d" /><path d="M-7 -18 Q0 -27 7 -18 Z" fill="#e5c17d" /><rect x="-7" y="-20" width="14" height="2" fill="${outfit.scarf}" />`;
+        }
+
+        return `
+          <ellipse cx="0" cy="24" rx="14" ry="4" fill="rgba(20,18,28,0.24)" />
+          <rect x="-13" y="-4" width="10" height="16" rx="4" fill="${outfit.backpack}" />
+          <path d="M-3 11 L-6 23 M4 11 L7 23" stroke="#3c3740" stroke-width="4.2" stroke-linecap="round" />
+          <path d="M-8 -6 Q0 -10 8 -6 L10 13 L-10 13 Z" fill="${outfit.jacket}" />
+          <path d="M-6 -6 Q0 -2 6 -6 L5 -1 L-5 -1 Z" fill="${outfit.scarf}" />
+          <path d="M3 -2 L6 8" stroke="${outfit.scarf}" stroke-width="3.2" stroke-linecap="round" />
+          ${outfit.hair === 'ponytail' ? `<ellipse cx="-9" cy="-12" rx="4" ry="6" fill="${hairObj.color}" />` : ''}
+          ${outfit.hair === 'bob' ? `<path d="M-8 -15 L-8 -8 L8 -8 L8 -15 Z" fill="${hairObj.color}" />` : ''}
+          ${outfit.hair === 'blond' ? `<path d="M-8 -15 Q-10 -6 -6 -4 L6 -4 Q10 -6 8 -15 Z" fill="${hairObj.color}" />` : ''}
+          ${outfit.hair === 'auburn' ? `<path d="M-8 -13 Q-10 -2 -7 4" stroke="${hairObj.color}" stroke-width="3.5" stroke-linecap="round" />` : ''}
+          <circle cx="0" cy="-14" r="7.5" fill="#fbd8c4" />
+          <circle cx="-2.4" cy="-14" r="1.1" fill="#2c292b" />
+          <circle cx="3.1" cy="-14" r="1.1" fill="#2c292b" />
+          <ellipse cx="-4.2" cy="-11.5" rx="1.6" ry="0.9" fill="#f39ab0" opacity="0.65" />
+          <ellipse cx="4.7" cy="-11.5" rx="1.6" ry="0.9" fill="#f39ab0" opacity="0.65" />
+          ${hatSvg}
+          <line x1="11" y1="2" x2="17" y2="24" stroke="#5a4b41" stroke-width="1.6" stroke-linecap="round" />
+        `;
+      }
+
+      /* ---------- Mountain Hero Updater (no teardown, smooth transitions) ---------- */
+      function updateMountainHero(animateHiker = true) {
+        const s = SEASONS[state.season];
+        const t = TIMES[state.timeOfDay];
+        const pct = getOverallProgress();
+        const targetRatio = Math.max(0, Math.min(1, pct / 100));
+
+        // Page background
+        document.getElementById('app').style.background = `linear-gradient(180deg, ${s.skyDay[0]} 0%, #f6f3ef 50%, #f2eee9 100%)`;
+
+        // Sky gradient stops
+        document.getElementById('sky-stop-0').setAttribute('stop-color', t.skyTop || s.skyDay[0]);
+        document.getElementById('sky-stop-1').setAttribute('stop-color', t.skyMid || s.skyDay[1]);
+        document.getElementById('sky-stop-2').setAttribute('stop-color', s.skyDay[2]);
+
+        // Celestial positions via translate3d
+        const sunEl = document.getElementById('celestial-sun');
+        const moonEl = document.getElementById('celestial-moon');
+        sunEl.style.transform = `translate3d(745px, ${t.sunY}px, 0)`;
+        sunEl.style.opacity = t.moon ? '0' : '1';
+        sunEl.querySelectorAll('circle').forEach(c => c.setAttribute('fill', t.sunColor));
+
+        moonEl.style.transform = `translate3d(745px, ${t.moon ? 74 : 155}px, 0)`;
+        moonEl.style.opacity = t.moon ? '1' : '0';
+
+        // Clouds & Overlay
+        document.getElementById('clouds-group').setAttribute('opacity', state.timeOfDay === 'night' ? '0.16' : '0.62');
+        document.getElementById('hero-overlay').style.backgroundColor = t.overlay;
+        document.getElementById('cabin-window').setAttribute('fill', (state.timeOfDay === 'night' || state.timeOfDay === 'dusk') ? '#ffd166' : '#fff6d6');
+
+        // Mountain & hill fills
+        document.getElementById('mtn-far-l').setAttribute('fill', s.mountainFar);
+        document.getElementById('mtn-far-r').setAttribute('fill', s.mountainFar);
+        document.getElementById('mtn-main').setAttribute('fill', s.mountainNear);
+        document.getElementById('mtn-snow').setAttribute('fill', s.snowCap);
+        document.getElementById('summit-flag').setAttribute('fill', pct >= 100 ? '#d9534f' : s.accent);
+        document.getElementById('hill-back').setAttribute('fill', s.hillBack);
+        document.getElementById('hill-front').setAttribute('fill', s.hillFront);
+        document.getElementById('ground-layer').setAttribute('fill', s.ground);
+
+        // Trees
+        document.getElementById('trees-layer').innerHTML = `
+          ${[[64, 286, 1.05], [122, 306, 0.85], [888, 286, 1.1], [946, 308, 0.82]].map(([tx, ty, sc]) => `
+            <g transform="translate(${tx}, ${ty}) scale(${sc})">
+              <rect x="-3" y="14" width="6" height="22" fill="#6b4a39" />
+              <circle cx="0" cy="4" r="22" fill="${s.canopy1}" />
+              <circle cx="-12" cy="11" r="15" fill="${s.canopy2}" />
+              <circle cx="13" cy="10" r="16" fill="${s.canopy2}" />
+            </g>
+          `).join('')}
+          ${[195, 232, 818, 848].map(px => `
+            <g transform="translate(${px}, 314)">
+              <rect x="-2.5" y="12" width="5" height="14" fill="#593f32" />
+              <polygon points="0,-24 -16,4 16,4" fill="${s.pine}" />
+              <polygon points="0,-12 -19,15 19,15" fill="${s.pine}" />
+              ${state.season === 'winter' ? `<polygon points="0,-24 -9,-8 9,-8" fill="#fff" />` : ''}
+            </g>
+          `).join('')}
+        `;
+
+        // Greeting & Altitude counters
+        const greetEl = document.getElementById('hero-greeting');
+        const subEl = document.getElementById('hero-subtitle');
+        greetEl.innerHTML = t.greeting.replace(', ', ',<br/>');
+        greetEl.className = `font-editorial text-4xl sm:text-[52px] leading-[1.02] font-semibold ${t.darkText ? 'text-[#242024]' : 'text-white drop-shadow'}`;
+        subEl.textContent = `Tap the hiker to customize your outfit · ${s.label} · ${t.label}`;
+        subEl.className = `mt-2.5 text-xs sm:text-sm font-medium ${t.darkText ? 'text-[#3b353e]/85' : 'text-white/85'}`;
+
+        animateCounter(document.getElementById('hero-altitude'), Math.round((pct / 100) * 3200), 'heroAlt');
+        animateCounter(document.getElementById('hero-pct'), pct, 'heroPct');
+
+        // Milestone markers along SVG path
+        const path = document.getElementById('summit-path');
+        const totalLen = path.getTotalLength();
+        const milestones = [0.25, 0.5, 0.75, 1.0];
+        const newTier = milestones.filter(m => targetRatio >= m).length;
+        const unlockedJustNow = currentHikerRatio >= 0 && newTier > lastMilestoneTier;
+        lastMilestoneTier = newTier;
+
+        document.getElementById('milestone-markers').innerHTML = milestones.map((m, i) => {
+          const pt = path.getPointAtLength(totalLen * m);
+          const reached = targetRatio >= m;
+          const pulse = unlockedJustNow && (i + 1 === newTier)
+            ? `<circle cx="${pt.x}" cy="${pt.y}" r="8" fill="none" stroke="#ffffff" stroke-width="2.2" class="milestone-ring" />`
+            : '';
+          return `
+            <g>
+              ${pulse}
+              <circle cx="${pt.x}" cy="${pt.y}" r="${reached ? 5.5 : 4}" fill="${reached ? s.accent : '#ffffff'}" stroke="#ffffff" stroke-width="2" />
+            </g>
+          `;
+        }).join('');
+
+        // Hiker SVG content + smooth getPointAtLength rAF tween
+        const hikerGroup = document.getElementById('hiker-group');
+        hikerGroup.innerHTML = hikerInnerSvg(state.outfit);
+
+        const placeHikerAt = (r) => {
+          const pt = path.getPointAtLength(totalLen * r);
+          hikerGroup.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${(pt.y - 16).toFixed(1)}px, 0) scale(1.12)`;
+        };
+
+        if (currentHikerRatio < 0 || !animateHiker || prefersReducedMotion()) {
+          currentHikerRatio = targetRatio;
+          placeHikerAt(targetRatio);
+        } else if (Math.abs(targetRatio - currentHikerRatio) > 0.001) {
+          if (hikerTweenId) cancelAnimationFrame(hikerTweenId);
+          const startR = currentHikerRatio;
+          const startT = performance.now();
+          const dur = 520;
+          const tick = (now) => {
+            const p = Math.min(1, (now - startT) / dur);
+            const eased = 1 - Math.pow(1 - p, 3);
+            currentHikerRatio = startR + (targetRatio - startR) * eased;
+            placeHikerAt(currentHikerRatio);
+            if (p < 1) hikerTweenId = requestAnimationFrame(tick);
+            else hikerTweenId = null;
+          };
+          hikerTweenId = requestAnimationFrame(tick);
+        }
+      }
+
+      /* ---------- Seasonal Canvas Particle Engine (rAF + document.hidden pause) ---------- */
+      const particleEngine = (() => {
+        const canvas = document.getElementById('particle-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        let rafId = null;
+        let currentType = SEASONS[state.season].particle;
+
+        function resize() {
+          const rect = canvas.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+          canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function spawn(type) {
+          const w = canvas.clientWidth || 900;
+          const h = canvas.clientHeight || 380;
+          const count = type === 'firefly' ? 18 : 24;
+          particles = Array.from({ length: count }, () => ({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            r: type === 'snow' ? 1.8 + Math.random() * 2.2 : 3 + Math.random() * 2.5,
+            vx: type === 'firefly' ? (Math.random() - 0.5) * 0.45 : 0.25 + Math.random() * 0.5,
+            vy: type === 'firefly' ? (Math.random() - 0.5) * 0.35 : 0.45 + Math.random() * 0.65,
+            angle: Math.random() * Math.PI * 2,
+            spin: (Math.random() - 0.5) * 0.03,
+            phase: Math.random() * Math.PI * 2
+          }));
+        }
+
+        function draw() {
+          if (document.hidden || prefersReducedMotion() || state.activeTab !== 'journey') {
+            rafId = null;
+            return;
+          }
+          const w = canvas.clientWidth;
+          const h = canvas.clientHeight;
+          ctx.clearRect(0, 0, w, h);
+
+          for (const p of particles) {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.angle += p.spin;
+            p.phase += 0.04;
+
+            if (p.y > h + 12) { p.y = -10; p.x = Math.random() * w; }
+            if (p.x > w + 12) p.x = -10;
+            if (p.x < -12) p.x = w + 10;
+            if (currentType === 'firefly' && p.y < -12) p.y = h + 10;
+
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.angle);
+
+            if (currentType === 'petal') {
+              ctx.fillStyle = 'rgba(247, 178, 196, 0.78)';
+              ctx.beginPath();
+              ctx.ellipse(0, 0, p.r * 1.3, p.r * 0.7, 0, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (currentType === 'firefly') {
+              const alpha = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(p.phase));
+              ctx.fillStyle = `rgba(255, 242, 166, ${alpha.toFixed(2)})`;
+              ctx.beginPath();
+              ctx.arc(0, 0, p.r * 0.8, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (currentType === 'leaf') {
+              ctx.fillStyle = 'rgba(229, 122, 68, 0.78)';
+              ctx.beginPath();
+              ctx.ellipse(0, 0, p.r * 1.4, p.r * 0.75, 0, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+              ctx.beginPath();
+              ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+          rafId = requestAnimationFrame(draw);
+        }
+
+        function start() {
+          if (prefersReducedMotion() || document.hidden || state.activeTab !== 'journey') return;
+          if (!rafId) rafId = requestAnimationFrame(draw);
+        }
+
+        function switchSeason(newType) {
+          if (newType === currentType) return;
+          canvas.style.opacity = '0';
+          setTimeout(() => {
+            currentType = newType;
+            spawn(currentType);
+            canvas.style.opacity = '1';
+            start();
+          }, prefersReducedMotion() ? 0 : 180);
+        }
+
+        window.addEventListener('resize', resize);
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden && rafId) { cancelAnimationFrame(rafId); rafId = null; }
+          else start();
+        });
+
+        resize();
+        spawn(currentType);
+        start();
+
+        return { start, switchSeason, resize };
+      })();
+
+      /* ---------- Tab Views ---------- */
+      function renderJourneyView() {
+        const s = SEASONS[state.season];
+        const pct = getOverallProgress();
+        const doneHabits = state.habits.filter(h => h.done).length;
+        const balance = state.transactions.reduce((sum, tr) => sum + tr.amount, 0);
+
+        return `
+          <div class="space-y-5">
+            <!-- Quick Stats Row -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="glass-card rounded-2xl p-4">
+                <div class="text-[11px] font-semibold text-[#756e78] uppercase tracking-wider">Summit Progress</div>
+                <div class="text-2xl font-bold mt-1 tabular-nums">${pct}%</div>
+                <div class="mt-2 h-1.5 rounded-full bg-black/10 overflow-hidden">
+                  <div class="progress-fill" style="transform: scaleX(${pct / 100}); background:${s.accent}"></div>
+                </div>
+              </div>
+              <div class="glass-card rounded-2xl p-4">
+                <div class="text-[11px] font-semibold text-[#756e78] uppercase tracking-wider">Daily Habits</div>
+                <div class="text-2xl font-bold mt-1 tabular-nums">${doneHabits} / ${state.habits.length}</div>
+                <div class="text-xs text-[#6d6670] mt-1">${state.streak}-day active streak</div>
+              </div>
+              <div class="glass-card rounded-2xl p-4">
+                <div class="text-[11px] font-semibold text-[#756e78] uppercase tracking-wider">Active Goals</div>
+                <div class="text-2xl font-bold mt-1 tabular-nums">${state.goals.length}</div>
+                <div class="text-xs text-[#6d6670] mt-1">${state.points.toLocaleString()} XP · Level ${state.level}</div>
+              </div>
+              <div class="glass-card rounded-2xl p-4">
+                <div class="text-[11px] font-semibold text-[#756e78] uppercase tracking-wider">Net Balance</div>
+                <div class="text-2xl font-bold mt-1 tabular-nums">$${balance.toLocaleString()}</div>
+                <div class="text-xs text-[#6d6670] mt-1">${state.transactions.length} entries this month</div>
+              </div>
+            </div>
+
+            <!-- Daily Check-In & Active Milestones -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div class="lg:col-span-7 glass-card rounded-3xl p-6">
+                <div class="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 class="text-lg font-bold">Daily Check-In</h2>
+                    <p class="text-xs text-[#6d6670]">Checking off habits smoothly advances your hiker toward Summit 2027.</p>
+                  </div>
+                  <span class="text-xs font-semibold px-3 py-1 rounded-full bg-black/5 tabular-nums">${doneHabits}/${state.habits.length} Done</span>
+                </div>
+                <div class="space-y-2.5">
+                  ${state.habits.map(h => `
+                    <button type="button" data-action="toggle-habit" data-id="${h.id}" class="pressable w-full text-left flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#faf8f6] hover:bg-[#f2ede8] border border-black/5 cursor-pointer">
+                      <div class="flex items-center gap-3">
+                        ${animatedCheckboxHtml(h.done)}
+                        <span class="habit-text text-sm ${h.done ? 'line-through opacity-50' : 'font-medium text-[#2c292b]'}">${escapeHtml(h.title)}</span>
+                      </div>
+                      <span class="text-[11px] font-semibold text-[#6d6670] bg-white px-2.5 py-0.5 rounded-full border border-black/5">+${h.points} XP</span>
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="mt-4 flex gap-2">
+                  <input id="new-habit-input" type="text" placeholder="Add a new daily habit..." class="flex-1 px-4 py-2.5 rounded-xl bg-[#faf8f6] border border-black/10 text-sm focus:outline-none focus:border-[#2c292b]" />
+                  <button data-action="add-habit" class="pressable px-4 py-2.5 rounded-xl bg-[#2c292b] text-white text-xs font-semibold hover:bg-[#444046] cursor-pointer">Add Habit</button>
+                </div>
+              </div>
+
+              <div class="lg:col-span-5 glass-card rounded-3xl p-6 flex flex-col justify-between">
+                <div>
+                  <h2 class="text-lg font-bold mb-1">Active Milestones</h2>
+                  <p class="text-xs text-[#6d6670] mb-4">Your top 2027 goals at a glance.</p>
+                  <div class="space-y-3.5">
+                    ${state.goals.map(g => {
+                      const gp = Math.min(100, Math.round((g.current / Math.max(1, g.total)) * 100));
+                      return `
+                        <div class="p-3.5 rounded-2xl bg-[#faf8f6] border border-black/5">
+                          <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                            <span>${escapeHtml(g.title)}</span>
+                            <span class="tabular-nums">${gp}%</span>
+                          </div>
+                          <div class="h-2 rounded-full bg-black/10 overflow-hidden">
+                            <div class="progress-fill" style="transform: scaleX(${gp / 100}); background:${s.accent}"></div>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+                <button data-action="switch-tab" data-tab="goals" class="pressable mt-4 w-full py-2.5 rounded-xl bg-black/5 hover:bg-black/10 text-xs font-semibold cursor-pointer">Manage All Goals →</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderGoalsView() {
+        const s = SEASONS[state.season];
+        return `
+          <div class="space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-2xl font-bold">Goals</h2>
+                <p class="text-xs text-[#6d6670] mt-1">Yearly and quarterly targets with milestones and live progress.</p>
+              </div>
+              <button data-action="open-goal-modal" class="pressable px-4 py-2.5 rounded-xl bg-[#2c292b] text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-[#444046] cursor-pointer">
+                ${iconSvg('plus', 'w-3.5 h-3.5')} New Goal
+              </button>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              ${state.goals.map(g => {
+                const gp = Math.min(100, Math.round((g.current / Math.max(1, g.total)) * 100));
+                return `
+                  <div class="glass-card rounded-3xl p-6 flex flex-col justify-between gap-4">
+                    <div>
+                      <div class="flex items-start justify-between gap-3">
+                        <div>
+                          <div class="flex items-center gap-2">
+                            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-black/5">${escapeHtml(g.term)}</span>
+                            <span class="text-[11px] text-[#756e78]">${escapeHtml(g.category)}</span>
+                          </div>
+                          <h3 class="text-lg font-bold mt-2">${escapeHtml(g.title)}</h3>
+                        </div>
+                        <button data-action="delete-goal" data-id="${g.id}" title="Delete goal" class="pressable p-2 rounded-xl hover:bg-red-50 text-[#88808b] hover:text-red-600 cursor-pointer">
+                          ${iconSvg('trash', 'w-4 h-4')}
+                        </button>
+                      </div>
+                      <div class="mt-4 flex items-center justify-between text-xs font-semibold mb-1.5">
+                        <span class="tabular-nums">${g.current} / ${g.total} completed</span>
+                        <span class="tabular-nums">${gp}%</span>
+                      </div>
+                      <div class="h-2.5 rounded-full bg-black/10 overflow-hidden">
+                        <div class="progress-fill" style="transform: scaleX(${gp / 100}); background:${s.accent}"></div>
+                      </div>
+                      <div class="mt-4 space-y-2">
+                        ${g.milestones.map(m => `
+                          <button type="button" data-action="toggle-milestone" data-goal="${g.id}" data-id="${m.id}" class="pressable w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl bg-[#faf8f6] text-xs cursor-pointer">
+                            ${animatedCheckboxHtml(m.done)}
+                            <span class="habit-text ${m.done ? 'line-through opacity-50' : 'text-[#2c292b]'}">${escapeHtml(m.text)}</span>
+                          </button>
+                        `).join('')}
+                      </div>
+                    </div>
+                    <div class="flex items-center justify-between pt-3 border-t border-black/5">
+                      <span class="text-xs text-[#756e78]">Progress step</span>
+                      <div class="flex items-center gap-2">
+                        <button data-action="step-goal" data-id="${g.id}" data-delta="-1" class="pressable px-3 py-1.5 rounded-xl bg-black/5 hover:bg-black/10 text-xs font-bold cursor-pointer">−1</button>
+                        <button data-action="step-goal" data-id="${g.id}" data-delta="1" class="pressable px-3.5 py-1.5 rounded-xl bg-[#2c292b] text-white text-xs font-bold cursor-pointer">+1</button>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderCreateView() {
+        const statuses = ['Idea', 'Drafting', 'Published'];
+        return `
+          <div class="space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-2xl font-bold">Create</h2>
+                <p class="text-xs text-[#6d6670] mt-1">Track creative projects from first spark to published piece.</p>
+              </div>
+              <div class="flex gap-2">
+                <input id="new-project-title" type="text" placeholder="New project title..." class="px-3.5 py-2 rounded-xl bg-white border border-black/10 text-xs focus:outline-none" />
+                <button data-action="add-project" class="pressable px-4 py-2 rounded-xl bg-[#2c292b] text-white text-xs font-semibold cursor-pointer">+ Add Idea</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+              ${statuses.map(status => {
+                const list = state.projects.filter(p => p.status === status);
+                return `
+                  <div class="glass-card rounded-3xl p-4 flex flex-col gap-3">
+                    <div class="flex items-center justify-between px-1">
+                      <span class="text-sm font-bold">${status}</span>
+                      <span class="text-xs px-2 py-0.5 rounded-full bg-black/5 tabular-nums">${list.length}</span>
+                    </div>
+                    <div class="space-y-3">
+                      ${list.map(p => `
+                        <div class="p-4 rounded-2xl bg-white border border-black/5 shadow-xs">
+                          <div class="flex items-start justify-between gap-2">
+                            <span class="text-sm font-bold">${escapeHtml(p.title)}</span>
+                            <button data-action="delete-project" data-id="${p.id}" class="pressable text-[#999] hover:text-red-600 text-xs cursor-pointer">✕</button>
+                          </div>
+                          <p class="text-xs text-[#6d6670] mt-1 leading-relaxed">${escapeHtml(p.desc)}</p>
+                          <div class="mt-3 flex items-center justify-between gap-2">
+                            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#faf8f6] border border-black/5">${escapeHtml(p.tag)}</span>
+                            <select data-action="move-project" data-id="${p.id}" class="text-[11px] bg-[#faf8f6] border border-black/10 rounded-lg px-2 py-1 cursor-pointer">
+                              ${statuses.map(st => `<option value="${st}" ${st === p.status ? 'selected' : ''}>${st}</option>`).join('')}
+                            </select>
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderVisionView() {
+        return `
+          <div class="space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-2xl font-bold">Vision Board</h2>
+                <p class="text-xs text-[#6d6670] mt-1">Visual anchors, palettes, and affirmations for 2027.</p>
+              </div>
+              <div class="flex gap-2">
+                <input id="new-vision-title" type="text" placeholder="Add an affirmation or dream..." class="px-3.5 py-2 rounded-xl bg-white border border-black/10 text-xs focus:outline-none" />
+                <button data-action="add-vision" class="pressable px-4 py-2 rounded-xl bg-[#2c292b] text-white text-xs font-semibold cursor-pointer">+ Pin Card</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${state.vision.map(v => `
+                <div class="glass-card rounded-3xl overflow-hidden flex flex-col">
+                  <div class="h-32 w-full flex items-center justify-center text-white/95" style="background: linear-gradient(135deg, ${v.c1}, ${v.c2});">
+                    ${iconSvg(v.icon || 'flower', 'w-10 h-10 drop-shadow')}
+                  </div>
+                  <div class="p-4 flex items-start justify-between gap-2">
+                    <div>
+                      <div class="text-sm font-bold">${escapeHtml(v.title)}</div>
+                      <p class="text-xs text-[#6d6670] mt-1">${escapeHtml(v.desc)}</p>
+                    </div>
+                    <button data-action="delete-vision" data-id="${v.id}" class="pressable text-[#999] hover:text-red-600 text-xs cursor-pointer">✕</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderFinanceView() {
+        const s = SEASONS[state.season];
+        const income = state.transactions.filter(t => t.amount > 0).reduce((sum, t) => sum + t.amount, 0);
+        const expense = state.transactions.filter(t => t.amount < 0).reduce((sum, t) => sum + Math.abs(t.amount), 0);
+        const balance = income - expense;
+        const spendRatio = income > 0 ? Math.min(1, expense / income) : 0;
+
+        return `
+          <div class="space-y-5">
+            <div>
+              <h2 class="text-2xl font-bold">Finance</h2>
+              <p class="text-xs text-[#6d6670] mt-1">Simple income & expense tracking for calm monthly clarity.</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="glass-card rounded-2xl p-5"><div class="text-xs text-[#756e78]">Income</div><div class="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">+$${income.toLocaleString()}</div></div>
+              <div class="glass-card rounded-2xl p-5">
+                <div class="text-xs text-[#756e78]">Expenses</div>
+                <div class="text-2xl font-bold text-[#c85a32] mt-1 tabular-nums">-$${expense.toLocaleString()}</div>
+                <div class="mt-2 h-1.5 rounded-full bg-black/10 overflow-hidden">
+                  <div class="progress-fill" style="transform: scaleX(${spendRatio}); background:${s.accent}"></div>
+                </div>
+              </div>
+              <div class="glass-card rounded-2xl p-5"><div class="text-xs text-[#756e78]">Net Balance</div><div class="text-2xl font-bold mt-1 tabular-nums">$${balance.toLocaleString()}</div></div>
+            </div>
+            <div class="glass-card rounded-3xl p-6 space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input id="tx-title" type="text" placeholder="Description" class="px-3.5 py-2.5 rounded-xl bg-[#faf8f6] border border-black/10 text-xs" />
+                <input id="tx-amount" type="number" placeholder="Amount (- for expense)" class="px-3.5 py-2.5 rounded-xl bg-[#faf8f6] border border-black/10 text-xs" />
+                <select id="tx-cat" class="px-3 py-2.5 rounded-xl bg-[#faf8f6] border border-black/10 text-xs">
+                  <option value="Living">Living</option><option value="Creative">Creative</option>
+                  <option value="Learning">Learning</option><option value="Gear">Gear</option><option value="Income">Income</option>
+                </select>
+                <button data-action="add-tx" class="pressable px-4 py-2.5 rounded-xl bg-[#2c292b] text-white text-xs font-semibold cursor-pointer">Add Transaction</button>
+              </div>
+              <div class="space-y-2">
+                ${state.transactions.map(t => `
+                  <div class="flex items-center justify-between p-3.5 rounded-2xl bg-[#faf8f6] text-sm">
+                    <div>
+                      <div class="font-semibold">${escapeHtml(t.title)}</div>
+                      <div class="text-xs text-[#756e78]">${t.date} · ${escapeHtml(t.category)}</div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                      <span class="font-bold tabular-nums ${t.amount >= 0 ? 'text-emerald-700' : 'text-[#2c292b]'}">${t.amount >= 0 ? '+' : '-'}$${Math.abs(t.amount)}</span>
+                      <button data-action="delete-tx" data-id="${t.id}" class="pressable text-[#999] hover:text-red-600 text-xs cursor-pointer">✕</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderHealthView() {
+        const s = SEASONS[state.season];
+        const h = state.health;
+        const moods = ['Calm', 'Energized', 'Inspired', 'Reflective', 'Restful'];
+        const waterRatio = Math.min(1, h.waterCups / 8);
+        const stepRatio = Math.min(1, h.steps / 10000);
+        return `
+          <div class="space-y-5">
+            <div>
+              <h2 class="text-2xl font-bold">Health</h2>
+              <p class="text-xs text-[#6d6670] mt-1">Daily rhythm for sleep, hydration, movement, and mood.</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="glass-card rounded-2xl p-5">
+                <div class="text-xs text-[#756e78]">Sleep</div>
+                <div class="text-2xl font-bold mt-1 tabular-nums">${h.sleepHours} hrs</div>
+                <div class="mt-3 flex gap-2">
+                  <button data-action="adj-health" data-key="sleepHours" data-delta="-0.5" class="pressable px-2.5 py-1 rounded-lg bg-black/5 text-xs font-bold cursor-pointer">−</button>
+                  <button data-action="adj-health" data-key="sleepHours" data-delta="0.5" class="pressable px-2.5 py-1 rounded-lg bg-[#2c292b] text-white text-xs font-bold cursor-pointer">+</button>
+                </div>
+              </div>
+              <div class="glass-card rounded-2xl p-5">
+                <div class="text-xs text-[#756e78]">Water Intake</div>
+                <div class="text-2xl font-bold mt-1 tabular-nums">${h.waterCups} / 8 cups</div>
+                <div class="mt-2 h-1.5 rounded-full bg-black/10 overflow-hidden">
+                  <div class="progress-fill" style="transform: scaleX(${waterRatio}); background:${s.accent}"></div>
+                </div>
+                <div class="mt-3 flex gap-2">
+                  <button data-action="adj-health" data-key="waterCups" data-delta="-1" class="pressable px-2.5 py-1 rounded-lg bg-black/5 text-xs font-bold cursor-pointer">−</button>
+                  <button data-action="adj-health" data-key="waterCups" data-delta="1" class="pressable px-2.5 py-1 rounded-lg bg-[#2c292b] text-white text-xs font-bold cursor-pointer">+1 cup</button>
+                </div>
+              </div>
+              <div class="glass-card rounded-2xl p-5">
+                <div class="text-xs text-[#756e78]">Steps Today</div>
+                <div class="text-2xl font-bold mt-1 tabular-nums">${h.steps.toLocaleString()}</div>
+                <div class="mt-2 h-1.5 rounded-full bg-black/10 overflow-hidden">
+                  <div class="progress-fill" style="transform: scaleX(${stepRatio}); background:${s.accent}"></div>
+                </div>
+                <div class="mt-3 flex gap-2">
+                  <button data-action="adj-health" data-key="steps" data-delta="1000" class="pressable px-2.5 py-1 rounded-lg bg-[#2c292b] text-white text-xs font-bold cursor-pointer">+1,000 steps</button>
+                </div>
+              </div>
+              <div class="glass-card rounded-2xl p-5">
+                <div class="text-xs text-[#756e78]">Workouts This Week</div>
+                <div class="text-2xl font-bold mt-1 tabular-nums">${h.workoutsThisWeek}</div>
+                <div class="mt-3 flex gap-2">
+                  <button data-action="adj-health" data-key="workoutsThisWeek" data-delta="1" class="pressable px-2.5 py-1 rounded-lg bg-[#2c292b] text-white text-xs font-bold cursor-pointer">Log Workout</button>
+                </div>
+              </div>
+            </div>
+            <div class="glass-card rounded-3xl p-6">
+              <div class="text-sm font-bold mb-3">Mood Check-In</div>
+              <div class="flex flex-wrap gap-2">
+                ${moods.map(m => `
+                  <button data-action="set-mood" data-mood="${m}" class="pressable px-4 py-2 rounded-full text-xs font-semibold cursor-pointer ${h.mood === m ? 'bg-[#2c292b] text-white' : 'bg-[#faf8f6] border border-black/10 hover:bg-black/5'}">${m}</button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderReviewView() {
+        const idx = state.selectedMonth;
+        const r = state.reviews[idx] || { wins: '', lessons: '', gratitude: '', focus: '' };
+        return `
+          <div class="space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-2xl font-bold">Monthly Review</h2>
+                <p class="text-xs text-[#6d6670] mt-1">Pause, reflect, and set intention for the month ahead.</p>
+              </div>
+              <select id="review-month-select" class="px-4 py-2 rounded-xl bg-white border border-black/10 text-xs font-semibold cursor-pointer">
+                ${MONTHS.map((m, i) => `<option value="${i}" ${i === idx ? 'selected' : ''}>${m} 2027</option>`).join('')}
+              </select>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="glass-card rounded-3xl p-5">
+                <label class="text-sm font-bold block mb-2">Wins & Highlights</label>
+                <textarea id="rev-wins" rows="4" class="w-full p-3 rounded-2xl bg-[#faf8f6] border border-black/10 text-xs">${escapeHtml(r.wins)}</textarea>
+              </div>
+              <div class="glass-card rounded-3xl p-5">
+                <label class="text-sm font-bold block mb-2">Lessons Learned</label>
+                <textarea id="rev-lessons" rows="4" class="w-full p-3 rounded-2xl bg-[#faf8f6] border border-black/10 text-xs">${escapeHtml(r.lessons)}</textarea>
+              </div>
+              <div class="glass-card rounded-3xl p-5">
+                <label class="text-sm font-bold block mb-2">Gratitude</label>
+                <textarea id="rev-gratitude" rows="4" class="w-full p-3 rounded-2xl bg-[#faf8f6] border border-black/10 text-xs">${escapeHtml(r.gratitude)}</textarea>
+              </div>
+              <div class="glass-card rounded-3xl p-5">
+                <label class="text-sm font-bold block mb-2">Focus for Next Month</label>
+                <textarea id="rev-focus" rows="4" class="w-full p-3 rounded-2xl bg-[#faf8f6] border border-black/10 text-xs">${escapeHtml(r.focus)}</textarea>
+              </div>
+            </div>
+            <button data-action="save-review" class="pressable px-6 py-2.5 rounded-xl bg-[#2c292b] text-white text-xs font-semibold cursor-pointer">Save Review (+50 XP)</button>
+          </div>
+        `;
+      }
+
+      function renderCalendarView() {
+        const mIdx = state.calendarMonth;
+        const daysInMonth = new Date(2027, mIdx + 1, 0).getDate();
+        const firstDay = new Date(2027, mIdx, 1).getDay();
+        const cells = [];
+        for (let i = 0; i < firstDay; i++) cells.push(null);
+        for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+
+        return `
+          <div class="space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-2xl font-bold">Calendar · ${MONTHS[mIdx]} 2027</h2>
+                <p class="text-xs text-[#6d6670] mt-1">Plan hikes, milestones, and creative deadlines.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button data-action="cal-nav" data-delta="-1" class="pressable px-3 py-1.5 rounded-xl bg-white border border-black/10 text-xs font-bold cursor-pointer">←</button>
+                <button data-action="cal-nav" data-delta="1" class="pressable px-3 py-1.5 rounded-xl bg-white border border-black/10 text-xs font-bold cursor-pointer">→</button>
+                <button data-action="open-event-modal" class="pressable px-4 py-1.5 rounded-xl bg-[#2c292b] text-white text-xs font-semibold cursor-pointer">+ Add Event</button>
+              </div>
+            </div>
+            <div class="glass-card rounded-3xl p-4 sm:p-6">
+              <div class="grid grid-cols-7 gap-2 text-center text-[11px] font-semibold text-[#756e78] mb-2">
+                ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<div>${d}</div>`).join('')}
+              </div>
+              <div class="grid grid-cols-7 gap-2">
+                ${cells.map(day => {
+                  if (!day) return `<div class="h-20 rounded-2xl bg-black/[0.02]"></div>`;
+                  const iso = `2027-${String(mIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                  const dayEvents = state.events.filter(e => e.date === iso);
+                  return `
+                    <div class="min-h-[82px] p-2 rounded-2xl bg-[#faf8f6] border border-black/5 flex flex-col gap-1">
+                      <span class="text-xs font-bold text-[#2c292b] tabular-nums">${day}</span>
+                      ${dayEvents.map(ev => `<div class="text-[10px] leading-tight px-1.5 py-0.5 rounded-md bg-[#2c292b] text-white truncate" title="${escapeHtml(ev.title)}">${escapeHtml(ev.title)}</div>`).join('')}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderYearView() {
+        const s = SEASONS[state.season];
+        const heatmap = Array.from({ length: 12 }, (_, m) => ({
+          name: MONTHS[m].slice(0, 3),
+          score: m < 4 ? 72 + (m * 6) % 24 : m === 4 ? getOverallProgress() : 0
+        }));
+
+        return `
+          <div class="space-y-5">
+            <div>
+              <h2 class="text-2xl font-bold">Year Overview · 2027</h2>
+              <p class="text-xs text-[#6d6670] mt-1">Annual rhythm across all twelve months and key metrics.</p>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="glass-card rounded-2xl p-5"><div class="text-xs text-[#756e78]">Current Streak</div><div class="text-2xl font-bold mt-1 tabular-nums">${state.streak} days</div></div>
+              <div class="glass-card rounded-2xl p-5"><div class="text-xs text-[#756e78]">Total XP</div><div class="text-2xl font-bold mt-1 tabular-nums">${state.points.toLocaleString()}</div></div>
+              <div class="glass-card rounded-2xl p-5"><div class="text-xs text-[#756e78]">Projects Created</div><div class="text-2xl font-bold mt-1 tabular-nums">${state.projects.length}</div></div>
+              <div class="glass-card rounded-2xl p-5"><div class="text-xs text-[#756e78]">Calendar Events</div><div class="text-2xl font-bold mt-1 tabular-nums">${state.events.length}</div></div>
+            </div>
+            <div class="glass-card rounded-3xl p-6">
+              <div class="text-sm font-bold mb-4">Monthly Consistency Heatmap</div>
+              <div class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+                ${heatmap.map(m => `
+                  <div class="p-3.5 rounded-2xl border border-black/5" style="background: ${m.score ? s.accent : 'rgba(44,41,43,0.08)'};">
+                    <div class="bg-white/90 rounded-xl p-2.5 text-center">
+                      <div class="text-xs font-bold">${m.name}</div>
+                      <div class="text-lg font-bold mt-0.5 tabular-nums">${m.score}%</div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      /* ---------- Modals ---------- */
+      function renderModal() {
+        const root = document.getElementById('modal-root');
+        if (!activeModal) { root.innerHTML = ''; return; }
+
+        if (activeModal === 'outfit') {
+          root.innerHTML = `
+            <div class="modal-backdrop fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" data-action="close-modal-bg">
+              <div class="modal-panel bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-black/10">
+                <div class="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 class="text-lg font-bold">Outfit Customization</h3>
+                    <p class="text-xs text-[#6d6670]">Preview your hiker live and save to your mountain scene.</p>
+                  </div>
+                  <button data-action="close-modal" class="pressable w-8 h-8 rounded-full hover:bg-black/5 cursor-pointer">✕</button>
+                </div>
+                <div class="flex justify-center py-4 mb-4 rounded-2xl bg-[#f6f3ef]">
+                  <svg id="outfit-preview-svg" viewBox="-40 -42 80 78" class="w-32 h-32">
+                    <g id="outfit-preview-g" transform="translate(0, 2) scale(1.35)">
+                      ${hikerInnerSvg(tempOutfit)}
+                    </g>
+                  </svg>
+                </div>
+                <div class="space-y-3.5 text-xs">
+                  <div>
+                    <div class="font-semibold mb-1.5">Hat / Headgear</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      ${HAT_STYLES.map(h => `
+                        <button data-action="outfit-set" data-key="hat" data-val="${h.id}" class="pressable px-2.5 py-2 rounded-xl border font-semibold cursor-pointer ${tempOutfit.hat === h.id ? 'bg-[#2c292b] text-white border-[#2c292b]' : 'bg-[#faf8f6] border-black/10'}">${h.label}</button>
+                      `).join('')}
+                    </div>
+                  </div>
+                  <div>
+                    <div class="font-semibold mb-1.5">Hair Style</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      ${HAIR_OPTIONS.map(h => `
+                        <button data-action="outfit-set" data-key="hair" data-val="${h.id}" class="pressable px-2.5 py-2 rounded-xl border font-semibold cursor-pointer ${tempOutfit.hair === h.id ? 'bg-[#2c292b] text-white border-[#2c292b]' : 'bg-[#faf8f6] border-black/10'}">${h.label}</button>
+                      `).join('')}
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div class="font-semibold mb-1.5">Jacket</div>
+                      <div class="flex gap-2">${JACKET_COLORS.map(c => `<button data-action="outfit-set" data-key="jacket" data-val="${c}" class="pressable w-7 h-7 rounded-full border-2 cursor-pointer ${tempOutfit.jacket === c ? 'border-[#2c292b] scale-110' : 'border-white shadow'}" style="background:${c}"></button>`).join('')}</div>
+                    </div>
+                    <div>
+                      <div class="font-semibold mb-1.5">Scarf</div>
+                      <div class="flex gap-2">${SCARF_COLORS.map(c => `<button data-action="outfit-set" data-key="scarf" data-val="${c}" class="pressable w-7 h-7 rounded-full border-2 cursor-pointer ${tempOutfit.scarf === c ? 'border-[#2c292b] scale-110' : 'border-black/10 shadow'}" style="background:${c}"></button>`).join('')}</div>
+                    </div>
+                    <div>
+                      <div class="font-semibold mb-1.5">Backpack</div>
+                      <div class="flex gap-2">${PACK_COLORS.map(c => `<button data-action="outfit-set" data-key="backpack" data-val="${c}" class="pressable w-7 h-7 rounded-full border-2 cursor-pointer ${tempOutfit.backpack === c ? 'border-[#2c292b] scale-110' : 'border-white shadow'}" style="background:${c}"></button>`).join('')}</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="mt-6 flex justify-end gap-2">
+                  <button data-action="close-modal" class="pressable px-4 py-2 rounded-xl bg-black/5 text-xs font-semibold cursor-pointer">Cancel</button>
+                  <button data-action="save-outfit" class="pressable px-5 py-2 rounded-xl bg-[#2c292b] text-white text-xs font-semibold cursor-pointer">Save Outfit</button>
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (activeModal === 'goal') {
+          root.innerHTML = `
+            <div class="modal-backdrop fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" data-action="close-modal-bg">
+              <div class="modal-panel bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-black/10 space-y-3">
+                <div class="flex items-center justify-between"><h3 class="text-lg font-bold">New Goal</h3><button data-action="close-modal" class="pressable cursor-pointer">✕</button></div>
+                <input id="gm-title" type="text" placeholder="Goal title (e.g., Run a half marathon)" class="w-full px-3.5 py-2.5 rounded-xl bg-[#faf8f6] border border-black/10 text-xs" />
+                <div class="grid grid-cols-2 gap-2">
+                  <input id="gm-category" type="text" placeholder="Category" value="Personal" class="px-3.5 py-2.5 rounded-xl bg-[#faf8f6] border border-black/10 text-xs" />
+                  <input id="gm-total" type="number" placeholder="Target count" value="10" class="px-3.5 py-2.5 rounded-xl bg-[#faf8f6] border border-black/10 text-xs" />
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                  <button data-action="close-modal" class="pressable px-4 py-2 rounded-xl bg-black/5 text-xs font-semibold cursor-pointer">Cancel</button>
+                  <button data-action="create-goal" class="pressable px-5 py-2 rounded-xl bg-[#2c292b] text-white text-xs font-semibold cursor-pointer">Add Goal</button>
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (activeModal === 'event') {
+          root.innerHTML = `
+            <div class="modal-backdrop fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" data-action="close-modal-bg">
+              <div class="modal-panel bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-black/10 space-y-3">
+                <div class="flex items-center justify-between"><h3 class="text-lg font-bold">Add Calendar Event</h3><button data-action="close-modal" class="pressable cursor-pointer">✕</button></div>
+                <input id="ev-title" type="text" placeholder="Event title" class="w-full px-3.5 py-2.5 rounded-xl bg-[#faf8f6] border border-black/10 text-xs" />
+                <input id="ev-date" type="date" value="2027-${String(state.calendarMonth + 1).padStart(2, '0')}-15" class="w-full px-3.5 py-2.5 rounded-xl bg-[#faf8f6] border border-black/10 text-xs" />
+                <div class="flex justify-end gap-2 pt-2">
+                  <button data-action="close-modal" class="pressable px-4 py-2 rounded-xl bg-black/5 text-xs font-semibold cursor-pointer">Cancel</button>
+                  <button data-action="create-event" class="pressable px-5 py-2 rounded-xl bg-[#2c292b] text-white text-xs font-semibold cursor-pointer">Save Event</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      /* ---------- Render Active Tab Content ---------- */
+      function renderTabContent(animateEntrance = false) {
+        const heroShell = document.getElementById('mountain-hero-shell');
+        const isJourney = state.activeTab === 'journey';
+        heroShell.style.display = isJourney ? '' : 'none';
+        if (isJourney) {
+          particleEngine.resize();
+          particleEngine.start();
+        }
+
+        let html = '';
+        switch (state.activeTab) {
+          case 'journey':  html = renderJourneyView(); break;
+          case 'goals':    html = renderGoalsView(); break;
+          case 'create':   html = renderCreateView(); break;
+          case 'vision':   html = renderVisionView(); break;
+          case 'finance':  html = renderFinanceView(); break;
+          case 'health':   html = renderHealthView(); break;
+          case 'review':   html = renderReviewView(); break;
+          case 'calendar': html = renderCalendarView(); break;
+          case 'year':     html = renderYearView(); break;
+          default:         html = renderJourneyView();
+        }
+
+        const container = document.getElementById('tab-content');
+        container.innerHTML = `<div class="${animateEntrance ? 'view-enter' : ''}">${html}</div>`;
+      }
+
+      function syncAllPills() {
+        positionSlidingPill('main-nav', 'nav-pill', `[data-tab="${state.activeTab}"]`);
+        positionSlidingPill('season-bar', 'season-pill', `[data-id="${state.season}"]`);
+        positionSlidingPill('time-bar', 'time-pill', `[data-id="${state.timeOfDay}"]`);
+      }
+
+      /* ---------- Build Persistent Nav Buttons Once ---------- */
+      const mainNav = document.getElementById('main-nav');
+      NAV_ITEMS.forEach(item => {
+        const btn = document.createElement('button');
+        btn.dataset.action = 'switch-tab';
+        btn.dataset.tab = item.id;
+        btn.className = 'pressable relative z-10 shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer';
+        btn.innerHTML = `${iconSvg(item.icon, 'w-3.5 h-3.5')}<span>${item.label}</span>`;
+        mainNav.appendChild(btn);
+      });
+
+      /* ---------- Event Delegation ---------- */
+      document.addEventListener('click', (e) => {
+        const el = e.target.closest('[data-action]');
+        if (!el) return;
+        const action = el.dataset.action;
+
+        if (action === 'switch-tab') {
+          if (state.activeTab === el.dataset.tab) return;
+          state.activeTab = el.dataset.tab;
+          saveState();
+          syncAllPills();
+          renderTabContent(true);
+        } else if (action === 'set-season') {
+          state.season = el.dataset.id;
+          saveState(`Season set to ${SEASONS[state.season].label}`);
+          syncAllPills();
+          updateMountainHero(false);
+          particleEngine.switchSeason(SEASONS[state.season].particle);
+          renderTabContent(false);
+        } else if (action === 'set-time') {
+          state.timeOfDay = el.dataset.id;
+          saveState(`Lighting set to ${TIMES[state.timeOfDay].label}`);
+          syncAllPills();
+          updateMountainHero(false);
+        } else if (action === 'open-outfit') {
+          tempOutfit = structuredClone(state.outfit);
+          activeModal = 'outfit';
+          renderModal();
+        } else if (action === 'open-goal-modal') {
+          activeModal = 'goal';
+          renderModal();
+        } else if (action === 'open-event-modal') {
+          activeModal = 'event';
+          renderModal();
+        } else if (action === 'close-modal' || action === 'close-modal-bg') {
+          if (action === 'close-modal-bg' && e.target !== el) return;
+          activeModal = null;
+          renderModal();
+        } else if (action === 'outfit-set') {
+          tempOutfit[el.dataset.key] = el.dataset.val;
+          renderModal();
+          const preview = document.getElementById('outfit-preview-svg');
+          if (preview) {
+            preview.classList.remove('swatch-pop');
+            void preview.offsetWidth;
+            preview.classList.add('swatch-pop');
+          }
+        } else if (action === 'save-outfit') {
+          state.outfit = structuredClone(tempOutfit);
+          activeModal = null;
+          saveState('Outfit saved');
+          renderModal();
+          updateMountainHero(false);
+        } else if (action === 'toggle-habit') {
+          const h = state.habits.find(x => x.id === el.dataset.id);
+          if (h) {
+            h.done = !h.done;
+            state.points += h.done ? h.points : -h.points;
+            saveState(h.done ? 'Check-in complete' : 'Check-in undone');
+            renderTabContent(false);
+            updateMountainHero(true);
+          }
+        } else if (action === 'add-habit') {
+          const inp = document.getElementById('new-habit-input');
+          const val = (inp ? inp.value : '').trim();
+          if (!val) return;
+          state.habits.push({ id: 'h_' + Date.now(), title: val, done: false, points: 15 });
+          saveState('Habit added');
+          renderTabContent(false);
+          updateMountainHero(true);
+        } else if (action === 'create-goal') {
+          const title = (document.getElementById('gm-title')?.value || '').trim();
+          const category = (document.getElementById('gm-category')?.value || 'Personal').trim();
+          const total = Math.max(1, parseInt(document.getElementById('gm-total')?.value || '10', 10));
+          if (!title) return;
+          state.goals.push({ id: 'g_' + Date.now(), title, category, term: '2027', current: 0, total, milestones: [{ id: 'm_' + Date.now(), text: 'Complete first milestone', done: false }] });
+          activeModal = null;
+          saveState('Goal added');
+          renderModal();
+          renderTabContent(false);
+          updateMountainHero(true);
+        } else if (action === 'delete-goal') {
+          state.goals = state.goals.filter(g => g.id !== el.dataset.id);
+          saveState('Goal removed');
+          renderTabContent(false);
+          updateMountainHero(true);
+        } else if (action === 'step-goal') {
+          const g = state.goals.find(x => x.id === el.dataset.id);
+          if (g) {
+            const delta = parseInt(el.dataset.delta, 10);
+            g.current = Math.max(0, Math.min(g.total, g.current + delta));
+            if (delta > 0) state.points += 20;
+            saveState('Goal progress updated');
+            renderTabContent(false);
+            updateMountainHero(true);
+          }
+        } else if (action === 'toggle-milestone') {
+          const g = state.goals.find(x => x.id === el.dataset.goal);
+          const m = g?.milestones.find(x => x.id === el.dataset.id);
+          if (m) {
+            m.done = !m.done;
+            saveState(m.done ? 'Milestone completed' : 'Milestone reopened');
+            renderTabContent(false);
+          }
+        } else if (action === 'add-project') {
+          const val = (document.getElementById('new-project-title')?.value || '').trim();
+          if (!val) return;
+          state.projects.unshift({ id: 'p_' + Date.now(), title: val, desc: 'Fresh creative concept captured for 2027.', status: 'Idea', tag: 'Concept' });
+          saveState('Project idea added');
+          renderTabContent(false);
+        } else if (action === 'delete-project') {
+          state.projects = state.projects.filter(p => p.id !== el.dataset.id);
+          saveState('Project removed');
+          renderTabContent(false);
+        } else if (action === 'add-vision') {
+          const val = (document.getElementById('new-vision-title')?.value || '').trim();
+          if (!val) return;
+          state.vision.push({ id: 'v_' + Date.now(), title: val, desc: 'Pinned to your 2027 vision board.', c1: '#e8c5d8', c2: '#b8d8be', icon: 'flower' });
+          saveState('Vision card pinned');
+          renderTabContent(false);
+        } else if (action === 'delete-vision') {
+          state.vision = state.vision.filter(v => v.id !== el.dataset.id);
+          saveState('Vision card removed');
+          renderTabContent(false);
+        } else if (action === 'add-tx') {
+          const title = (document.getElementById('tx-title')?.value || '').trim();
+          const amount = parseFloat(document.getElementById('tx-amount')?.value || '0');
+          const cat = document.getElementById('tx-cat')?.value || 'Living';
+          if (!title || isNaN(amount) || amount === 0) return;
+          state.transactions.unshift({ id: 't_' + Date.now(), title, amount, category: cat, date: '2027-05-18' });
+          saveState('Transaction added');
+          renderTabContent(false);
+        } else if (action === 'delete-tx') {
+          state.transactions = state.transactions.filter(t => t.id !== el.dataset.id);
+          saveState('Transaction removed');
+          renderTabContent(false);
+        } else if (action === 'adj-health') {
+          const key = el.dataset.key;
+          const delta = parseFloat(el.dataset.delta);
+          state.health[key] = Math.max(0, Number((state.health[key] + delta).toFixed(1)));
+          saveState('Health log updated');
+          renderTabContent(false);
+        } else if (action === 'set-mood') {
+          state.health.mood = el.dataset.mood;
+          saveState(`Mood set to ${el.dataset.mood}`);
+          renderTabContent(false);
+        } else if (action === 'save-review') {
+          state.reviews[state.selectedMonth] = {
+            wins: document.getElementById('rev-wins')?.value || '',
+            lessons: document.getElementById('rev-lessons')?.value || '',
+            gratitude: document.getElementById('rev-gratitude')?.value || '',
+            focus: document.getElementById('rev-focus')?.value || ''
+          };
+          state.points += 50;
+          saveState('Monthly review saved (+50 XP)');
+        } else if (action === 'cal-nav') {
+          state.calendarMonth = (state.calendarMonth + parseInt(el.dataset.delta, 10) + 12) % 12;
+          renderTabContent(true);
+        } else if (action === 'create-event') {
+          const title = (document.getElementById('ev-title')?.value || '').trim();
+          const date = document.getElementById('ev-date')?.value || '';
+          if (!title || !date) return;
+          state.events.push({ id: 'e_' + Date.now(), title, date, type: 'Personal' });
+          activeModal = null;
+          saveState('Event added to calendar');
+          renderModal();
+          renderTabContent(false);
+        }
+      });
+
+      document.addEventListener('change', (e) => {
+        const el = e.target;
+        if (el.id === 'review-month-select') {
+          state.selectedMonth = parseInt(el.value, 10);
+          renderTabContent(true);
+        } else if (el.dataset?.action === 'move-project') {
+          const p = state.projects.find(x => x.id === el.dataset.id);
+          if (p) {
+            p.status = el.value;
+            saveState(`Moved to ${el.value}`);
+            renderTabContent(false);
+          }
+        }
+      });
+
+      window.addEventListener('resize', syncAllPills);
+
+      // Initial Mount
+      updateMountainHero(false);
+      renderTabContent(false);
+      requestAnimationFrame(syncAllPills);
+    })();
+  </script>
+</body>
+</html>
